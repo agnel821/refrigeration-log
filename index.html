@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refrigeration Log</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  :root{
+    --bg: #12171C;
+    --panel: #1B222A;
+    --panel-2: #222B34;
+    --line: #313D48;
+    --text: #E9E7E0;
+    --muted: #8B99A3;
+    --high: #D6543F;   /* high-side gauge red */
+    --low: #3E85B8;    /* low-side gauge blue */
+    --ok: #4C9A6A;
+    --radius: 10px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    -webkit-font-smoothing:antialiased;
+  }
+  .display{ font-family:'Archivo', sans-serif; }
+
+  #app{ max-width: 720px; margin: 0 auto; padding: 18px 16px 60px; }
+
+  header.top{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 6px 2px 18px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 18px;
+  }
+  header.top .brand{ display:flex; align-items:center; gap:10px; }
+  header.top .dot{ width:10px; height:10px; border-radius:50%; background: var(--high); box-shadow: 0 0 0 3px rgba(214,84,63,0.15); }
+  header.top h1{
+    font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase;
+    margin:0; font-weight:800;
+  }
+  header.top .sub{ color:var(--muted); font-size:11px; margin-top:2px; letter-spacing:0.04em;}
+
+  nav.tabs{ display:flex; gap:6px; }
+  nav.tabs button{
+    background: transparent; border: 1px solid var(--line); color: var(--muted);
+    padding: 7px 12px; border-radius: 999px; font-family:inherit; font-size:11px;
+    letter-spacing:0.06em; text-transform:uppercase; cursor:pointer;
+  }
+  nav.tabs button.active{ background: var(--panel-2); color: var(--text); border-color:#3d4b56; }
+
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px;
+  }
+
+  /* --- gauge --- */
+  .gauge-wrap{ display:flex; flex-direction:column; align-items:center; margin-bottom: 22px; }
+  .gauge-label{ color: var(--muted); font-size: 11px; letter-spacing:0.1em; text-transform:uppercase; margin-top:6px;}
+  .gauge-step{ font-size: 12px; color: var(--text); font-weight:700; }
+
+  /* --- wizard --- */
+  .step-title{ font-size: 20px; margin: 0 0 4px; font-weight:800; }
+  .step-hint{ color: var(--muted); font-size: 12px; margin: 0 0 18px; }
+
+  .field{
+    width:100%; background: var(--panel-2); border:1px solid var(--line); color: var(--text);
+    padding: 14px 14px; border-radius: 8px; font-family:inherit; font-size: 16px;
+    outline:none;
+  }
+  .field:focus{ border-color: var(--low); }
+  textarea.field{ min-height: 96px; resize: vertical; }
+  select.field{ appearance:none; }
+
+  .optional-flag{ display:inline-block; margin-left:8px; font-size:10px; color:var(--muted); border:1px solid var(--line); padding:2px 6px; border-radius:4px; letter-spacing:0.06em;}
+
+  .row-actions{ display:flex; justify-content:space-between; align-items:center; margin-top: 24px; gap:10px; }
+  .btn{
+    font-family:inherit; font-size:12px; letter-spacing:0.08em; text-transform:uppercase;
+    padding: 12px 18px; border-radius: 8px; border:1px solid var(--line); cursor:pointer;
+    background: transparent; color: var(--text);
+  }
+  .btn.primary{ background: var(--low); border-color: var(--low); color:#fff; font-weight:700; }
+  .btn.primary:hover{ filter:brightness(1.08); }
+  .btn.ghost{ color: var(--muted); }
+  .btn.ghost:hover{ color:var(--text); }
+  .btn.danger{ color: var(--high); border-color: var(--high); }
+  .btn:disabled{ opacity:0.35; cursor:not-allowed; }
+
+  /* review */
+  .review-list{ display:flex; flex-direction:column; gap:0; margin-bottom: 10px; }
+  .review-row{ display:flex; justify-content:space-between; gap:14px; padding: 10px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  .review-row .k{ color: var(--muted); text-transform:uppercase; font-size:10px; letter-spacing:0.08em; padding-top:2px; }
+  .review-row .v{ text-align:right; max-width: 65%; }
+
+  /* --- log view --- */
+  .totals{
+    display:flex; gap:12px; margin-bottom: 18px;
+  }
+  .stat{
+    flex:1; background: var(--panel); border:1px solid var(--line); border-radius: var(--radius);
+    padding: 16px; text-align:center;
+  }
+  .stat .num{ font-family:'Archivo',sans-serif; font-weight:800; font-size: 26px; color:var(--text); }
+  .stat .num span{ font-size:13px; color:var(--muted); font-weight:600; margin-left:3px;}
+  .stat .lbl{ color: var(--muted); font-size:10px; letter-spacing:0.1em; text-transform:uppercase; margin-top:4px; }
+
+  .toolbar{ display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+
+  .ticket{
+    background: var(--panel); border:1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 16px; margin-bottom: 10px; position:relative;
+  }
+  .ticket .top-row{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .ticket .date{ font-weight:700; font-size:13px; }
+  .ticket .addr{ color: var(--muted); font-size:12px; margin-top:2px; }
+  .ticket .hrs{ font-family:'Archivo',sans-serif; font-weight:800; font-size:18px; color: var(--low); white-space:nowrap; }
+  .ticket .hrs span{ font-size:10px; color:var(--muted); font-weight:600; }
+  .ticket .unit-line{ font-size:12px; margin-top:10px; color:var(--text); }
+  .ticket .unit-line b{ color: var(--text); }
+  .ticket .desc{ font-size:12px; color:var(--muted); margin-top:8px; line-height:1.5; }
+  .ticket .actions{ display:flex; gap:8px; margin-top:12px; }
+  .ticket .actions button{
+    font-family:inherit; font-size:10px; letter-spacing:0.06em; text-transform:uppercase;
+    background:none; border:1px solid var(--line); color:var(--muted); padding:6px 10px; border-radius:6px; cursor:pointer;
+  }
+  .ticket .actions button:hover{ color:var(--text); }
+
+  .empty{ text-align:center; padding: 50px 20px; color: var(--muted); }
+  .empty .display{ font-size:16px; color:var(--text); margin-bottom:6px; }
+
+  .toast{
+    position: fixed; bottom: 18px; left:50%; transform: translateX(-50%);
+    background: var(--ok); color:#fff; padding: 10px 18px; border-radius: 8px;
+    font-size:12px; letter-spacing:0.05em; opacity:0; pointer-events:none; transition: opacity 0.25s, transform 0.25s;
+  }
+  .toast.show{ opacity:1; transform: translateX(-50%) translateY(-6px); }
+
+  ::selection{ background: var(--low); color:#fff; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STEPS = [
+  { key:'date', label:'Date of job', hint:'When did you do this work?', type:'date' },
+  { key:'address', label:'Job address', hint:'Site location for this job.', type:'text', placeholder:'123 Maple St, Ottawa ON' },
+  { key:'hours', label:'Hours worked', hint:'Refrigeration hours for this job — this is what builds your apprenticeship total.', type:'number', placeholder:'e.g. 3.5', step:'0.25' },
+  { key:'brand', label:'Unit brand', hint:'Manufacturer of the unit.', type:'text', placeholder:'e.g. Carrier, Lennox, Daikin' },
+  { key:'unitType', label:'Unit type', hint:'What kind of system is it?', type:'select', options:['Heat Pump','Air Conditioner','Ductless Split','Furnace','Other'] },
+  { key:'model', label:'Model number', hint:'From the unit nameplate.', type:'text', placeholder:'e.g. 25HCB636A003' },
+  { key:'serial', label:'Serial number', hint:'From the unit nameplate.', type:'text', placeholder:'e.g. 3023G12345' },
+  { key:'description', label:'What did you do', hint:'Short description of the work performed.', type:'textarea', placeholder:'e.g. Recovered R-410A, replaced TXV, evacuated and recharged to spec, verified superheat/subcooling.' },
+  { key:'notes', label:'Other notes', hint:'Optional — anything else worth remembering.', type:'textarea', optional:true, placeholder:'Optional' },
+];
+
+let state = {
+  view: 'new',        // 'new' | 'log' | 'settings'
+  step: 0,
+  draft: {},
+  editingId: null,
+  jobs: [],
+  loaded: false,
+  settings: { webAppUrl:'', secret:'' },
+};
+
+const app = document.getElementById('app');
+const toastEl = document.getElementById('toast');
+
+function showToast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  setTimeout(()=> toastEl.classList.remove('show'), 1800);
+}
+
+function uid(){ return 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2,8); }
+
+function loadJobs(){
+  try{
+    const raw = localStorage.getItem('refrig-jobs-log');
+    state.jobs = raw ? JSON.parse(raw) : [];
+  }catch(e){
+    state.jobs = [];
+  }
+  try{
+    const raw = localStorage.getItem('refrig-settings');
+    state.settings = raw ? JSON.parse(raw) : { webAppUrl:'', secret:'' };
+  }catch(e){
+    state.settings = { webAppUrl:'', secret:'' };
+  }
+  state.loaded = true;
+  render();
+  syncAll();
+}
+
+function saveJobs(){
+  try{
+    localStorage.setItem('refrig-jobs-log', JSON.stringify(state.jobs));
+  }catch(e){
+    showToast('Save failed — storage may be full');
+  }
+}
+
+function saveSettings(){
+  localStorage.setItem('refrig-settings', JSON.stringify(state.settings));
+}
+
+// ── Google Sheet sync ────────────────────────────────────────────────────
+async function syncJob(job, action){
+  if(!state.settings.webAppUrl) return false;
+  try{
+    const res = await fetch(state.settings.webAppUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' }, // avoids a CORS preflight
+      body: JSON.stringify({ secret: state.settings.secret, action: action||'upsert', job })
+    });
+    const data = await res.json();
+    return !!data.ok;
+  }catch(e){
+    return false;
+  }
+}
+
+async function syncAll(){
+  if(!state.settings.webAppUrl) return;
+  let changed = false;
+  for(const job of state.jobs){
+    if(job.sync !== 'synced'){
+      const ok = await syncJob(job, 'upsert');
+      job.sync = ok ? 'synced' : 'error';
+      changed = true;
+    }
+  }
+  if(changed){ saveJobs(); if(state.view==='log') render(); }
+}
+
+function resetDraft(){
+  state.draft = {};
+  state.step = 0;
+  state.editingId = null;
+  state.scanRaw = null;
+}
+
+function fmtDate(d){
+  if(!d) return '';
+  const dt = new Date(d + 'T00:00:00');
+  if(isNaN(dt)) return d;
+  return dt.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+}
+
+function totalHours(){
+  return state.jobs.reduce((sum,j)=> sum + (parseFloat(j.hours)||0), 0);
+}
+
+function render(){
+  if(!state.loaded){
+    app.innerHTML = `<div class="empty">Loading log…</div>`;
+    return;
+  }
+  app.innerHTML = `
+    <header class="top">
+      <div class="brand">
+        <div class="dot"></div>
+        <div>
+          <h1 class="display">Refrigeration Log</h1>
+          <div class="sub">Field hours tracker</div>
+        </div>
+      </div>
+      <nav class="tabs">
+        <button data-tab="new" class="${state.view==='new'?'active':''}">New</button>
+        <button data-tab="log" class="${state.view==='log'?'active':''}">Log</button>
+        <button data-tab="settings" class="${state.view==='settings'?'active':''}">⚙</button>
+      </nav>
+    </header>
+    <div id="content"></div>
+  `;
+  app.querySelectorAll('nav.tabs button').forEach(b=>{
+    b.onclick = ()=>{
+      state.view = b.dataset.tab;
+      if(state.view === 'new' && state.editingId === null) resetDraft();
+      render();
+    };
+  });
+  const content = document.getElementById('content');
+  if(state.view === 'new'){
+    content.innerHTML = wizardHTML();
+    wireWizard();
+  } else if(state.view === 'settings'){
+    content.innerHTML = settingsHTML();
+    wireSettings();
+  } else {
+    content.innerHTML = logHTML();
+    wireLog();
+  }
+}
+
+function settingsHTML(){
+  const s = state.settings;
+  return `
+    <div class="panel">
+      <h2 class="step-title display">Google Sheet sync</h2>
+      <p class="step-hint">Paste the Web App URL and secret from your Apps Script deployment. Entries save on this device either way — this just also pushes them into your Sheet.</p>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <div class="review-row" style="border:none;padding:0 0 6px;"><div class="k">Web app URL</div></div>
+          <input class="field" id="s-url" placeholder="https://script.google.com/macros/s/…/exec" value="${s.webAppUrl||''}">
+        </div>
+        <div>
+          <div class="review-row" style="border:none;padding:0 0 6px;"><div class="k">Secret</div></div>
+          <input class="field" id="s-secret" placeholder="Same value as SECRET in Code.gs" value="${s.secret||''}">
+        </div>
+      </div>
+      <div class="row-actions">
+        <button class="btn ghost" id="s-clear">Disconnect</button>
+        <button class="btn primary" id="s-save">Save connection</button>
+      </div>
+      <p class="step-hint" style="margin-top:18px;">${syncSummaryText()}</p>
+    </div>
+  `;
+}
+
+function syncSummaryText(){
+  if(!state.settings.webAppUrl) return 'Not connected — entries are saved on this device only.';
+  const pending = state.jobs.filter(j=>j.sync!=='synced').length;
+  return pending===0 ? 'All entries synced to your Sheet.' : `${pending} entr${pending===1?'y':'ies'} not yet synced.`;
+}
+
+function wireSettings(){
+  document.getElementById('s-save').onclick = async ()=>{
+    state.settings.webAppUrl = document.getElementById('s-url').value.trim();
+    state.settings.secret = document.getElementById('s-secret').value.trim();
+    saveSettings();
+    showToast('Connection saved');
+    syncAll();
+    render();
+  };
+  document.getElementById('s-clear').onclick = ()=>{
+    state.settings = { webAppUrl:'', secret:'' };
+    saveSettings();
+    showToast('Disconnected');
+    render();
+  };
+}
+
+function gaugeHTML(){
+  const total = STEPS.length;
+  const pct = (state.step) / (total - 1);
+  const angle = -90 + pct * 180; // sweep from -90 to +90
+  const r = 40, cx=50, cy=50;
+  const rad = (angle-90) * Math.PI/180;
+  const x2 = cx + r*Math.cos(rad), y2 = cy + r*Math.sin(rad);
+  return `
+    <div class="gauge-wrap">
+      <svg width="120" height="72" viewBox="0 0 100 60">
+        <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="#313D48" stroke-width="6" stroke-linecap="round"/>
+        <path d="M 10 50 A 40 40 0 0 1 90 50" fill="none" stroke="url(#g)" stroke-width="6" stroke-linecap="round"
+          stroke-dasharray="${pct*126} 126"/>
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#3E85B8"/>
+            <stop offset="100%" stop-color="#D6543F"/>
+          </linearGradient>
+        </defs>
+        <line x1="${cx}" y1="${cy}" x2="${x2}" y2="${y2}" stroke="#E9E7E0" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="${cx}" cy="${cy}" r="3" fill="#E9E7E0"/>
+      </svg>
+      <div class="gauge-step">Step ${state.step+1} of ${total}</div>
+      <div class="gauge-label">${state.editingId ? 'editing entry' : 'new job entry'}</div>
+    </div>
+  `;
+}
+
+function fieldInput(step, val){
+  const v = val===undefined ? '' : val;
+  if(step.type === 'select'){
+    return `<select class="field" id="f-${step.key}">
+      <option value="" ${!v?'selected':''} disabled>Select…</option>
+      ${step.options.map(o=>`<option value="${o}" ${v===o?'selected':''}>${o}</option>`).join('')}
+    </select>`;
+  }
+  if(step.type === 'textarea'){
+    return `<textarea class="field" id="f-${step.key}" placeholder="${step.placeholder||''}">${v}</textarea>`;
+  }
+  return `<input class="field" id="f-${step.key}" type="${step.type}" ${step.step?`step="${step.step}"`:''} placeholder="${step.placeholder||''}" value="${v}">`;
+}
+
+function wizardHTML(){
+  if(state.step >= STEPS.length){
+    // review screen
+    const rows = STEPS.map(s=>{
+      let v = state.draft[s.key] || (s.optional ? '—' : '');
+      if(s.key==='date') v = fmtDate(v);
+      return `<div class="review-row"><div class="k">${s.label}</div><div class="v">${v || '—'}</div></div>`;
+    }).join('');
+    return `
+      <div class="panel">
+        ${gaugeHTML()}
+        <h2 class="step-title display">Review job</h2>
+        <p class="step-hint">Check the details before saving.</p>
+        <div class="review-list">${rows}</div>
+        <div class="row-actions">
+          <button class="btn ghost" id="back-btn">← Back</button>
+          <button class="btn primary" id="save-btn">${state.editingId ? 'Save changes' : 'Save entry'}</button>
+        </div>
+      </div>
+    `;
+  }
+  const step = STEPS[state.step];
+  const showScan = step.key === 'model';
+  return `
+    <div class="panel">
+      ${gaugeHTML()}
+      <h2 class="step-title display">${step.label} ${step.optional?'<span class="optional-flag">optional</span>':''}</h2>
+      <p class="step-hint">${step.hint}</p>
+      ${showScan ? `
+        <button class="btn ghost" id="scan-btn" style="width:100%;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;">
+          📷 Scan rating plate
+        </button>
+        <input type="file" accept="image/*" capture="environment" id="plate-file" style="display:none;">
+        <div id="scan-status" style="display:${state.scanRaw ? 'block':'none'};font-size:11px;color:var(--muted);margin:-6px 0 14px;line-height:1.5;">
+          ${state.scanRaw ? `Scanned text — check the fields match:<br><span style="color:var(--text);">${(state.scanRaw||'').replace(/\n/g,' · ')}</span>` : ''}
+        </div>
+      ` : ''}
+      ${fieldInput(step, state.draft[step.key])}
+      <div class="row-actions">
+        <button class="btn ghost" id="back-btn" ${state.step===0?'disabled':''}>← Back</button>
+        <button class="btn primary" id="next-btn">${step.optional && !state.draft[step.key] ? 'Skip →' : 'Next →'}</button>
+      </div>
+    </div>
+  `;
+}
+
+function currentFieldValue(step){
+  const el = document.getElementById('f-'+step.key);
+  return el ? el.value.trim() : '';
+}
+
+function wireWizard(){
+  const backBtn = document.getElementById('back-btn');
+  if(backBtn) backBtn.onclick = ()=>{ state.step = Math.max(0, state.step-1); render(); };
+
+  const scanBtn = document.getElementById('scan-btn');
+  const plateFile = document.getElementById('plate-file');
+  if(scanBtn && plateFile){
+    scanBtn.onclick = ()=> plateFile.click();
+    plateFile.onchange = ()=>{
+      const file = plateFile.files[0];
+      if(file) scanPlate(file);
+      plateFile.value = '';
+    };
+  }
+
+  if(state.step < STEPS.length){
+    const step = STEPS[state.step];
+    const nextBtn = document.getElementById('next-btn');
+    const el = document.getElementById('f-'+step.key);
+    if(el) el.focus();
+    nextBtn.onclick = ()=>{
+      const val = currentFieldValue(step);
+      if(!step.optional && !val){
+        el.style.borderColor = 'var(--high)';
+        showToast("This one's required");
+        return;
+      }
+      state.draft[step.key] = val;
+      state.step += 1;
+      render();
+    };
+    if(el && step.type !== 'textarea'){
+      el.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); nextBtn.click(); } });
+    }
+  } else {
+    document.getElementById('save-btn').onclick = async ()=>{
+      let job;
+      if(state.editingId){
+        const idx = state.jobs.findIndex(j=>j.id===state.editingId);
+        if(idx>-1){ state.jobs[idx] = {...state.jobs[idx], ...state.draft, sync:'pending'}; job = state.jobs[idx]; }
+      } else {
+        job = { id: uid(), ...state.draft, createdAt: Date.now(), sync:'pending' };
+        state.jobs.unshift(job);
+      }
+      saveJobs();
+      showToast('Entry saved');
+      resetDraft();
+      state.view = 'log';
+      render();
+      if(job && state.settings.webAppUrl){
+        const ok = await syncJob(job, 'upsert');
+        job.sync = ok ? 'synced' : 'error';
+        saveJobs();
+        if(state.view==='log') render();
+      }
+    };
+  }
+}
+
+function logHTML(){
+  const jobs = state.jobs;
+  const total = totalHours();
+  if(jobs.length === 0){
+    return `
+      <div class="totals">
+        <div class="stat"><div class="num">0<span>hrs</span></div><div class="lbl">Total logged</div></div>
+        <div class="stat"><div class="num">0</div><div class="lbl">Jobs logged</div></div>
+      </div>
+      <div class="empty">
+        <div class="display">No jobs logged yet</div>
+        Tap "New" to log your first job.
+      </div>
+    `;
+  }
+  const badge = j=>{
+    if(!state.settings.webAppUrl) return '';
+    const map = { synced:['Synced','var(--ok)'], pending:['Syncing…','var(--low)'], error:['Not synced','var(--high)'] };
+    const [label,color] = map[j.sync] || map.error;
+    return `<div style="font-size:9px;letter-spacing:0.06em;text-transform:uppercase;color:${color};margin-top:6px;">${label}</div>`;
+  };
+  const tickets = jobs.map(j=>`
+    <div class="ticket" data-id="${j.id}">
+      <div class="top-row">
+        <div>
+          <div class="date">${fmtDate(j.date)}</div>
+          <div class="addr">${j.address||''}</div>
+          ${badge(j)}
+        </div>
+        <div class="hrs">${parseFloat(j.hours||0)}<span> hrs</span></div>
+      </div>
+      <div class="unit-line"><b>${j.brand||''} ${j.unitType||''}</b> — Model ${j.model||'—'} / SN ${j.serial||'—'}</div>
+      ${j.description ? `<div class="desc">${j.description}</div>` : ''}
+      ${j.notes ? `<div class="desc">Notes: ${j.notes}</div>` : ''}
+      <div class="actions">
+        <button class="edit-btn">Edit</button>
+        <button class="del-btn">Delete</button>
+      </div>
+    </div>
+  `).join('');
+  return `
+    <div class="totals">
+      <div class="stat"><div class="num">${total}<span>hrs</span></div><div class="lbl">Total logged</div></div>
+      <div class="stat"><div class="num">${jobs.length}</div><div class="lbl">Jobs logged</div></div>
+    </div>
+    <div class="toolbar">
+      ${state.settings.webAppUrl ? `<button class="btn ghost" id="sync-now">Sync now</button>` : ''}
+      <button class="btn ghost" id="export-csv">Download CSV</button>
+      <button class="btn ghost" id="copy-tsv">Copy for Sheets</button>
+    </div>
+    ${tickets}
+  `;
+}
+
+function wireLog(){
+  const exportBtn = document.getElementById('export-csv');
+  if(exportBtn) exportBtn.onclick = exportCSV;
+  const copyBtn = document.getElementById('copy-tsv');
+  if(copyBtn) copyBtn.onclick = copyTSV;
+
+  document.querySelectorAll('.edit-btn').forEach(btn=>{
+    btn.onclick = ()=>{
+      const id = btn.closest('.ticket').dataset.id;
+      const job = state.jobs.find(j=>j.id===id);
+      if(!job) return;
+      state.editingId = id;
+      state.draft = { ...job };
+      state.step = 0;
+      state.view = 'new';
+      render();
+    };
+  });
+  document.querySelectorAll('.del-btn').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const id = btn.closest('.ticket').dataset.id;
+      if(!confirm("Delete this job entry? This can't be undone.")) return;
+      const job = state.jobs.find(j=>j.id===id);
+      state.jobs = state.jobs.filter(j=>j.id!==id);
+      saveJobs();
+      showToast('Entry deleted');
+      render();
+      if(job && state.settings.webAppUrl) syncJob(job, 'delete');
+    };
+  });
+
+  const syncBtn = document.getElementById('sync-now');
+  if(syncBtn) syncBtn.onclick = async ()=>{
+    showToast('Syncing…');
+    await syncAll();
+    showToast('Sync complete');
+  };
+}
+
+function toRows(){
+  const headers = ['Date','Address','Hours','Brand','Unit Type','Model','Serial','Description','Notes'];
+  const rows = state.jobs.map(j=>[
+    fmtDate(j.date), j.address, j.hours, j.brand, j.unitType, j.model, j.serial, j.description, j.notes
+  ]);
+  return { headers, rows };
+}
+
+function exportCSV(){
+  const { headers, rows } = toRows();
+  const esc = v => `"${String(v??'').replace(/"/g,'""')}"`;
+  const csv = [headers.map(esc).join(','), ...rows.map(r=>r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type:'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'refrigeration-log.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('CSV downloaded');
+}
+
+async function copyTSV(){
+  const { headers, rows } = toRows();
+  const tsv = [headers.join('\t'), ...rows.map(r=>r.map(v=>String(v??'').replace(/\t/g,' ')).join('\t'))].join('\n');
+  try{
+    await navigator.clipboard.writeText(tsv);
+    showToast('Copied — paste straight into Google Sheets');
+  }catch(e){
+    showToast('Copy failed — try Download CSV instead');
+  }
+}
+
+// ── Rating plate scan (on-device OCR, no server) ─────────────────────────
+let tesseractLoading = null;
+function loadTesseract(){
+  if(window.Tesseract) return Promise.resolve();
+  if(tesseractLoading) return tesseractLoading;
+  tesseractLoading = new Promise((resolve, reject)=>{
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = resolve;
+    s.onerror = ()=> reject(new Error('Could not load OCR engine'));
+    document.head.appendChild(s);
+  });
+  return tesseractLoading;
+}
+
+function parsePlateText(text){
+  const clean = text.replace(/\r/g,'');
+  const lines = clean.split('\n').map(l=>l.trim()).filter(Boolean);
+  const modelRe = /\b(MODEL(?:\s*NO)?|MOD|M\/N)\b[:\s\-\.]*([A-Z0-9][A-Z0-9\-\/\.]{3,})/i;
+  const serialRe = /\b(SERIAL(?:\s*NO)?|SER|S\/N)\b[:\s\-\.]*([A-Z0-9][A-Z0-9\-\/\.]{3,})/i;
+  let model = '', serial = '';
+  for(const line of lines){
+    if(!model){ const m = line.match(modelRe); if(m) model = m[2]; }
+    if(!serial){ const m = line.match(serialRe); if(m) serial = m[2]; }
+  }
+  return { model, serial };
+}
+
+async function scanPlate(file){
+  showToast('Reading plate…');
+  try{
+    await loadTesseract();
+    const { data } = await window.Tesseract.recognize(file, 'eng');
+    const { model, serial } = parsePlateText(data.text || '');
+    state.scanRaw = (data.text||'').trim();
+    if(model) state.draft.model = model;
+    if(serial) state.draft.serial = serial;
+    if(model || serial){
+      showToast('Found it — check the fields');
+    } else {
+      showToast("Couldn't read it clearly — enter manually");
+    }
+    render();
+  }catch(e){
+    showToast('Scan failed — enter manually');
+  }
+}
+
+loadJobs();
+</script>
+</body>
+</html>
